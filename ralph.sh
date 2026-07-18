@@ -1,5 +1,5 @@
 #!/bin/bash
-# ralph.sh — loglens 用の外側ループ（停止条件3種つき）
+# ralph.sh: loglens 用の外側ループ（停止条件3種つき）
 set -u
 MAX_ITER=6        # 停止条件(1) 反復回数の上限
 MAX_COST=8.00     # 停止条件(3) 予算上限（USD）
