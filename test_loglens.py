@@ -243,3 +243,91 @@ def test_jsonl_time_range_excludes_other(capsys):
     captured = capsys.readouterr()
     assert rc == 0
     assert captured.out == "OTHER 0\n"
+
+
+# --- 複数ファイル入力（合算して1つの集計として表示する） ---
+
+
+def test_multi_file_sums_counts(logfile, capsys):
+    rc = main(["count", str(logfile), str(JSONL_SAMPLE)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    counts = parse_output(captured.out)
+    # app.log: ERROR 2 / WARN 1 / INFO 2 / OTHER 2
+    # sample.jsonl: ERROR 3 / WARN 2 / INFO 3 / OTHER 3
+    assert counts["ERROR"] == 5
+    assert counts["WARN"] == 3
+    assert counts["INFO"] == 5
+    assert counts["OTHER"] == 5
+    assert counts["TOTAL"] == 18
+
+
+def test_multi_file_output_format(logfile, capsys):
+    rc = main(["count", str(logfile), str(JSONL_SAMPLE)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "ERROR 5",
+        "WARN  3",
+        "INFO  5",
+        "OTHER 5",
+        "TOTAL 18",
+    ]
+
+
+def test_multi_file_same_file_twice(logfile, capsys):
+    rc = main(["count", str(logfile), str(logfile)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    counts = parse_output(captured.out)
+    assert counts["ERROR"] == 4
+    assert counts["WARN"] == 2
+    assert counts["INFO"] == 4
+    assert counts["OTHER"] == 4
+    assert counts["TOTAL"] == 14
+
+
+def test_multi_file_with_level(logfile, capsys):
+    rc = main(["count", str(logfile), str(JSONL_SAMPLE), "--level", "ERROR"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == "ERROR 5\n"
+
+
+def test_multi_file_with_time_range(logfile, capsys):
+    rc = main(
+        [
+            "count",
+            str(logfile),
+            str(JSONL_SAMPLE),
+            "--since",
+            "09:12:05",
+            "--until",
+            "09:12:09",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    counts = parse_output(captured.out)
+    # app.log: ERROR 2 (09:12:07, 09:12:09) / WARN 1 (09:12:05)
+    # sample.jsonl: ERROR 1 (09:12:05)。09:12:07/09:12:09 は OTHER 行のため除外
+    assert counts["ERROR"] == 3
+    assert counts["WARN"] == 1
+    assert counts["INFO"] == 0
+    assert counts["OTHER"] == 0
+    assert counts["TOTAL"] == 4
+
+
+def test_multi_file_missing_one_returns_1(logfile, tmp_path, capsys):
+    missing = tmp_path / "no_such.log"
+    rc = main(["count", str(logfile), str(missing)])
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+
+
+def test_count_requires_at_least_one_file(capsys):
+    with pytest.raises(SystemExit) as excinfo:
+        main(["count"])
+    assert excinfo.value.code == 2

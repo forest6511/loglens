@@ -4,6 +4,11 @@
 使い方:
     python3 loglens.py count <ログファイル>
     python3 loglens.py count <ログファイル> --since 09:00:00 --until 12:00:00
+    python3 loglens.py count a.log b.jsonl  (複数ファイルは合算して集計)
+
+複数ファイルを指定した場合は全ファイルの件数を合算して1つの集計として
+表示する。.log と .jsonl の混在も可能で、形式はファイルごとに判定する。
+--level / --since / --until はすべてのファイルに適用される。
 
 ログ行の形式（テキスト形式）:
     2026-07-18 09:12:03 INFO Server started on port 8080
@@ -82,8 +87,10 @@ def count_levels(path, since=None, until=None):
 
 
 def cmd_count(args):
+    counts = Counter()
     try:
-        counts = count_levels(args.logfile, since=args.since, until=args.until)
+        for logfile in args.logfile:
+            counts += count_levels(logfile, since=args.since, until=args.until)
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -103,7 +110,11 @@ def main(argv=None):
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     p_count = subparsers.add_parser("count", help="レベル別の件数を集計する")
-    p_count.add_argument("logfile", help="対象のログファイル")
+    p_count.add_argument(
+        "logfile",
+        nargs="+",
+        help="対象のログファイル(複数指定時は合算して集計する)",
+    )
     p_count.add_argument(
         "--level",
         choices=LEVELS + [OTHER],

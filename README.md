@@ -8,9 +8,15 @@
     python3 loglens.py count app.log --level ERROR
     python3 loglens.py count app.log --since 09:00:00 --until 12:00:00
     python3 loglens.py count app.jsonl
+    python3 loglens.py count a.log b.jsonl
 
 `--level` は ERROR / WARN / INFO / OTHER のいずれかを指定します。
 `--since` / `--until` は HH:MM:SS 形式で集計対象の時刻範囲を指定します。
+
+ファイルは複数指定でき、全ファイルの件数を合算して1つの集計として
+表示します（ファイル別の内訳は表示しません）。`.log` と `.jsonl` の
+混在も可能で、形式はファイルごとに判定します。`--level` / `--since` /
+`--until` はすべてのファイルに適用されます。
 
 ## 入力形式
 
