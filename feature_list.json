@@ -15,7 +15,7 @@
     "id": "jsonl-input",
     "description": "JSON Lines 形式のログ入力に対応する",
     "verify": "python3 -m pytest",
-    "passes": false
+    "passes": true
   },
   {
     "id": "multi-file",

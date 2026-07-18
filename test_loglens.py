@@ -1,5 +1,7 @@
 """loglens count コマンドの現在の動作を固定するテスト。"""
 
+from pathlib import Path
+
 import pytest
 
 from loglens import main
@@ -178,3 +180,66 @@ def test_no_time_options_keeps_other(logfile, capsys):
     assert rc == 0
     counts = parse_output(captured.out)
     assert counts["OTHER"] == 2
+
+
+# --- JSON Lines 入力（sample.jsonl で挙動を固定する） ---
+
+JSONL_SAMPLE = Path(__file__).parent / "sample.jsonl"
+
+
+def test_jsonl_count_levels(capsys):
+    rc, captured = run_count(JSONL_SAMPLE, capsys)
+    assert rc == 0
+    counts = parse_output(captured.out)
+    assert counts["ERROR"] == 3
+    assert counts["WARN"] == 2
+    assert counts["INFO"] == 3
+    # 不正なレベル・キー欠落・JSON でない行の3行が OTHER
+    assert counts["OTHER"] == 3
+
+
+def test_jsonl_total_matches_non_blank_lines(capsys):
+    rc, captured = run_count(JSONL_SAMPLE, capsys)
+    assert rc == 0
+    counts = parse_output(captured.out)
+    non_blank = sum(
+        1
+        for line in JSONL_SAMPLE.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    )
+    assert counts["TOTAL"] == non_blank
+    assert counts["TOTAL"] == (
+        counts["ERROR"] + counts["WARN"] + counts["INFO"] + counts["OTHER"]
+    )
+
+
+@pytest.mark.parametrize(
+    "level,expected",
+    [("ERROR", 3), ("WARN", 2), ("INFO", 3), ("OTHER", 3)],
+)
+def test_jsonl_level_option(capsys, level, expected):
+    rc = main(["count", str(JSONL_SAMPLE), "--level", level])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == f"{level} {expected}\n"
+
+
+def test_jsonl_since_until_range_inclusive(capsys):
+    rc = main(
+        ["count", str(JSONL_SAMPLE), "--since", "09:12:05", "--until", "09:12:13"]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    counts = parse_output(captured.out)
+    assert counts["ERROR"] == 2  # 09:12:05 と 09:12:11（両端を含む）
+    assert counts["WARN"] == 0
+    assert counts["INFO"] == 1   # 09:12:13
+    assert counts["OTHER"] == 0  # 範囲指定時は OTHER を除外
+    assert counts["TOTAL"] == 3
+
+
+def test_jsonl_time_range_excludes_other(capsys):
+    rc = main(["count", str(JSONL_SAMPLE), "--since", "09:00:00", "--level", "OTHER"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == "OTHER 0\n"

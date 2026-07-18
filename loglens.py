@@ -5,12 +5,17 @@
     python3 loglens.py count <ログファイル>
     python3 loglens.py count <ログファイル> --since 09:00:00 --until 12:00:00
 
-ログ行の形式:
+ログ行の形式（テキスト形式）:
     2026-07-18 09:12:03 INFO Server started on port 8080
     (日付 時刻 レベル メッセージ)
+
+拡張子が .jsonl のファイルは JSON Lines として解釈する（1行 = 1 JSON オブジェクト）:
+    {"timestamp": "2026-07-18 09:12:03", "level": "INFO", "message": "..."}
+    レベルが ERROR/WARN/INFO 以外・キー欠落・JSON として不正な行は OTHER に数える。
 """
 
 import argparse
+import json
 import sys
 from collections import Counter
 
@@ -34,21 +39,45 @@ def parse_time(line):
     return None
 
 
+def parse_jsonl_line(line):
+    """JSON Lines の1行から (レベル, 時刻) を取り出す。
+
+    レベルが3種以外・キー欠落・JSON として不正な行は (OTHER, None) を返す。
+    """
+    try:
+        record = json.loads(line)
+    except json.JSONDecodeError:
+        return OTHER, None
+    if not isinstance(record, dict):
+        return OTHER, None
+    if not all(key in record for key in ("timestamp", "level", "message")):
+        return OTHER, None
+    if record["level"] not in LEVELS:
+        return OTHER, None
+    parts = str(record["timestamp"]).split()
+    time = parts[1] if len(parts) == 2 else None
+    return record["level"], time
+
+
 def count_levels(path, since=None, until=None):
+    is_jsonl = str(path).endswith(".jsonl")
     counts = Counter()
     with open(path, encoding="utf-8") as f:
         for line in f:
             if not line.strip():
                 continue
+            if is_jsonl:
+                level, time = parse_jsonl_line(line)
+            else:
+                level, time = parse_level(line), parse_time(line)
             if since is not None or until is not None:
-                time = parse_time(line)
                 if time is None:
                     continue  # 時刻を持たない行(OTHER)は範囲指定時は除外
                 if since is not None and time < since:
                     continue
                 if until is not None and time > until:
                     continue
-            counts[parse_level(line)] += 1
+            counts[level] += 1
     return counts
 
 
