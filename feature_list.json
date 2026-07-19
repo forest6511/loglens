@@ -27,6 +27,6 @@
     "id": "top-messages",
     "description": "--top N で頻出メッセージの上位 N 件を表示する",
     "verify": "python3 -m pytest",
-    "passes": false
+    "passes": true
   }
 ]

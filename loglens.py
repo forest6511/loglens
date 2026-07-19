@@ -5,6 +5,7 @@
     python3 loglens.py count <ログファイル>
     python3 loglens.py count <ログファイル> --since 09:00:00 --until 12:00:00
     python3 loglens.py count a.log b.jsonl  (複数ファイルは合算して集計)
+    python3 loglens.py count sample.log --top 3  (頻出メッセージ上位3件も表示)
 
 複数ファイルを指定した場合は全ファイルの件数を合算して1つの集計として
 表示する。.log と .jsonl の混在も可能で、形式はファイルごとに判定する。
@@ -44,37 +45,55 @@ def parse_time(line):
     return None
 
 
-def parse_jsonl_line(line):
-    """JSON Lines の1行から (レベル, 時刻) を取り出す。
+def parse_message(line):
+    """ログ1行からメッセージ部分を取り出す。形式外の行は None を返す。"""
+    parts = line.split(maxsplit=3)
+    if len(parts) >= 4 and parts[2] in LEVELS:
+        return parts[3].strip()
+    return None
 
-    レベルが3種以外・キー欠落・JSON として不正な行は (OTHER, None) を返す。
+
+def parse_jsonl_line(line):
+    """JSON Lines の1行から (レベル, 時刻, メッセージ) を取り出す。
+
+    レベルが3種以外・キー欠落・JSON として不正な行は (OTHER, None, None) を返す。
     """
     try:
         record = json.loads(line)
     except json.JSONDecodeError:
-        return OTHER, None
+        return OTHER, None, None
     if not isinstance(record, dict):
-        return OTHER, None
+        return OTHER, None, None
     if not all(key in record for key in ("timestamp", "level", "message")):
-        return OTHER, None
+        return OTHER, None, None
     if record["level"] not in LEVELS:
-        return OTHER, None
+        return OTHER, None, None
     parts = str(record["timestamp"]).split()
     time = parts[1] if len(parts) == 2 else None
-    return record["level"], time
+    return record["level"], time, str(record["message"])
 
 
-def count_levels(path, since=None, until=None):
+def count_levels(path, since=None, until=None, level=None):
+    """レベル別件数と、絞り込み後のメッセージ別件数(OTHER 除く)を返す。
+
+    level を指定するとメッセージ集計をそのレベルの行に限定する
+    (レベル別件数には影響しない)。
+    """
     is_jsonl = str(path).endswith(".jsonl")
     counts = Counter()
+    messages = Counter()
     with open(path, encoding="utf-8") as f:
         for line in f:
             if not line.strip():
                 continue
             if is_jsonl:
-                level, time = parse_jsonl_line(line)
+                lv, time, message = parse_jsonl_line(line)
             else:
-                level, time = parse_level(line), parse_time(line)
+                lv, time, message = (
+                    parse_level(line),
+                    parse_time(line),
+                    parse_message(line),
+                )
             if since is not None or until is not None:
                 if time is None:
                     continue  # 時刻を持たない行(OTHER)は範囲指定時は除外
@@ -82,26 +101,38 @@ def count_levels(path, since=None, until=None):
                     continue
                 if until is not None and time > until:
                     continue
-            counts[level] += 1
-    return counts
+            counts[lv] += 1
+            if lv != OTHER and message is not None:
+                if level is None or lv == level:
+                    messages[message] += 1
+    return counts, messages
 
 
 def cmd_count(args):
     counts = Counter()
+    messages = Counter()
     try:
         for logfile in args.logfile:
-            counts += count_levels(logfile, since=args.since, until=args.until)
+            file_counts, file_messages = count_levels(
+                logfile, since=args.since, until=args.until, level=args.level
+            )
+            counts += file_counts
+            messages += file_messages
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 
     if args.level:
         print(f"{args.level} {counts[args.level]}")
-        return 0
+    else:
+        for level in LEVELS + [OTHER]:
+            print(f"{level:<5} {counts[level]}")
+        print(f"TOTAL {sum(counts.values())}")
 
-    for level in LEVELS + [OTHER]:
-        print(f"{level:<5} {counts[level]}")
-    print(f"TOTAL {sum(counts.values())}")
+    if args.top is not None:
+        # most_common は同数のとき挿入順(=先に出現した順)を保つ
+        for message, count in messages.most_common(args.top):
+            print(f"{count} {message}")
     return 0
 
 
@@ -129,6 +160,12 @@ def main(argv=None):
         "--until",
         metavar="HH:MM:SS",
         help="この時刻以前の行だけを集計する(両端を含む)",
+    )
+    p_count.add_argument(
+        "--top",
+        type=int,
+        metavar="N",
+        help="頻出メッセージの上位 N 件を集計の後に表示する",
     )
     p_count.set_defaults(func=cmd_count)
 

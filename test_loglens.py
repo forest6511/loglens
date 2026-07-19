@@ -331,3 +331,119 @@ def test_count_requires_at_least_one_file(capsys):
     with pytest.raises(SystemExit) as excinfo:
         main(["count"])
     assert excinfo.value.code == 2
+
+
+# --- --top N（頻出メッセージ上位表示） ---
+
+TOP_LINES = [
+    "2026-07-18 09:00:01 INFO Server started",
+    "2026-07-18 09:00:02 ERROR Connection refused",
+    "2026-07-18 09:00:03 ERROR Connection refused",
+    "2026-07-18 09:00:04 WARN Disk usage at 85%",
+    "2026-07-18 09:00:05 ERROR Connection refused",
+    "2026-07-18 09:00:06 INFO Server started",
+    "Traceback (most recent call last):",
+    "2026-07-18 09:00:07 WARN Disk usage at 85%",
+]
+
+
+@pytest.fixture
+def top_logfile(tmp_path):
+    path = tmp_path / "top.log"
+    path.write_text("\n".join(TOP_LINES) + "\n", encoding="utf-8")
+    return path
+
+
+def test_top_appends_most_common_after_summary(top_logfile, capsys):
+    rc = main(["count", str(top_logfile), "--top", "2"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "ERROR 3",
+        "WARN  2",
+        "INFO  2",
+        "OTHER 1",
+        "TOTAL 8",
+        "3 Connection refused",
+        "2 Server started",
+    ]
+
+
+def test_top_tie_broken_by_first_appearance(top_logfile, capsys):
+    rc = main(["count", str(top_logfile), "--top", "3"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # Server started(09:00:01) が Disk usage(09:00:04) より先に出現
+    assert captured.out.splitlines()[-3:] == [
+        "3 Connection refused",
+        "2 Server started",
+        "2 Disk usage at 85%",
+    ]
+
+
+def test_top_larger_than_message_variety(top_logfile, capsys):
+    rc = main(["count", str(top_logfile), "--top", "10"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # メッセージは3種類しかないので、ある分（3件）だけ表示する
+    # OTHER 行（Traceback）は集計対象に含めない
+    assert captured.out.splitlines()[5:] == [
+        "3 Connection refused",
+        "2 Server started",
+        "2 Disk usage at 85%",
+    ]
+
+
+def test_top_with_level(top_logfile, capsys):
+    rc = main(["count", str(top_logfile), "--level", "INFO", "--top", "5"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == "INFO 2\n2 Server started\n"
+
+
+def test_top_with_time_range(top_logfile, capsys):
+    rc = main(
+        [
+            "count",
+            str(top_logfile),
+            "--since",
+            "09:00:03",
+            "--until",
+            "09:00:06",
+            "--top",
+            "2",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    # 範囲内: ERROR(03), WARN(04), ERROR(05), INFO(06)
+    assert captured.out.splitlines()[5:] == [
+        "2 Connection refused",
+        "1 Disk usage at 85%",
+    ]
+
+
+def test_top_with_jsonl(capsys):
+    rc = main(["count", str(JSONL_SAMPLE), "--top", "2"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # 全メッセージ1件ずつなので先に出現した順・OTHER 行の内容は含めない
+    assert captured.out.splitlines()[5:] == [
+        "1 Server started on port 8080",
+        "1 Disk usage at 85%",
+    ]
+
+
+def test_top_multi_file_merges_messages(top_logfile, logfile, capsys):
+    rc = main(["count", str(top_logfile), str(logfile), "--top", "1"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # top.log の 3件 + app.log の 1件 = 4件
+    assert captured.out.splitlines()[5:] == ["4 Connection refused"]
+
+
+def test_without_top_output_unchanged(top_logfile, capsys):
+    rc = main(["count", str(top_logfile)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert len(captured.out.splitlines()) == 5
