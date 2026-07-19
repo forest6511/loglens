@@ -19,6 +19,18 @@
 含めません。`--level` / `--since` / `--until` / `.jsonl` 入力 /
 複数ファイルと併用でき、絞り込み後の行を集計対象とします。
 
+`sample.log` で `--top 3` を実行した例:
+
+    $ python3 loglens.py count sample.log --top 3
+    ERROR 3
+    WARN  4
+    INFO  11
+    OTHER 2
+    TOTAL 20
+    1 Server started on port 8080
+    1 User login succeeded user_id=1023
+    1 GET /api/items 200 12ms
+
 ファイルは複数指定でき、全ファイルの件数を合算して1つの集計として
 表示します（ファイル別の内訳は表示しません）。`.log` と `.jsonl` の
 混在も可能で、形式はファイルごとに判定します。`--level` / `--since` /
