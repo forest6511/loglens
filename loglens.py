@@ -23,6 +23,7 @@
 import argparse
 import csv
 import json
+import re
 import sys
 from collections import Counter
 
@@ -74,11 +75,13 @@ def parse_jsonl_line(line):
     return record["level"], time, str(record["message"])
 
 
-def count_levels(path, since=None, until=None, level=None):
+def count_levels(path, since=None, until=None, level=None, regex=None):
     """レベル別件数と、絞り込み後のメッセージ別件数(OTHER 除く)を返す。
 
     level を指定するとメッセージ集計をそのレベルの行に限定する
     (レベル別件数には影響しない)。
+    regex(コンパイル済みパターン)を指定すると、メッセージが re.search で
+    一致する行だけを集計する。メッセージを持たない行(OTHER)は除外する。
     """
     is_jsonl = str(path).endswith(".jsonl")
     counts = Counter()
@@ -102,6 +105,9 @@ def count_levels(path, since=None, until=None, level=None):
                     continue
                 if until is not None and time > until:
                     continue
+            if regex is not None:
+                if message is None or not regex.search(message):
+                    continue
             counts[lv] += 1
             if lv != OTHER and message is not None:
                 if level is None or lv == level:
@@ -110,12 +116,24 @@ def count_levels(path, since=None, until=None, level=None):
 
 
 def cmd_count(args):
+    regex = None
+    if args.regex is not None:
+        try:
+            regex = re.compile(args.regex)
+        except re.error as e:
+            print(f"error: invalid regex {args.regex!r}: {e}", file=sys.stderr)
+            return 2
+
     counts = Counter()
     messages = Counter()
     try:
         for logfile in args.logfile:
             file_counts, file_messages = count_levels(
-                logfile, since=args.since, until=args.until, level=args.level
+                logfile,
+                since=args.since,
+                until=args.until,
+                level=args.level,
+                regex=regex,
             )
             counts += file_counts
             messages += file_messages
@@ -198,6 +216,11 @@ def main(argv=None):
         type=int,
         metavar="N",
         help="頻出メッセージの上位 N 件を集計の後に表示する",
+    )
+    p_count.add_argument(
+        "--regex",
+        metavar="PATTERN",
+        help="メッセージがこの正規表現に一致(re.search)する行だけを集計する",
     )
     p_count.add_argument(
         "--format",

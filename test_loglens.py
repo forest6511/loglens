@@ -662,3 +662,164 @@ def test_format_csv_multi_file_with_jsonl(logfile, capsys):
         "OTHER,5",
         "TOTAL,18",
     ]
+
+
+# --- --regex（メッセージの正規表現フィルタ） ---
+
+
+def test_regex_filters_by_message(logfile, capsys):
+    rc = main(["count", str(logfile), "--regex", "refused|Timeout"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "ERROR 2",
+        "WARN  0",
+        "INFO  0",
+        "OTHER 0",
+        "TOTAL 2",
+    ]
+
+
+def test_regex_is_case_sensitive(logfile, capsys):
+    # "Timeout" はあるが小文字の "timeout" には一致しない
+    rc = main(["count", str(logfile), "--regex", "timeout"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    counts = parse_output(captured.out)
+    assert counts["TOTAL"] == 0
+
+
+def test_regex_uses_search_not_fullmatch(logfile, capsys):
+    # "port" はメッセージ中間の部分一致(re.search)で拾う
+    rc = main(["count", str(logfile), "--regex", "port"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    counts = parse_output(captured.out)
+    assert counts["INFO"] == 1  # Server started on port 8080
+    assert counts["TOTAL"] == 1
+
+
+def test_regex_excludes_lines_without_message(logfile, capsys):
+    # OTHER 行(Traceback 等)はメッセージを持たないため、どのパターンでも除外
+    rc = main(["count", str(logfile), "--regex", "."])
+    captured = capsys.readouterr()
+    assert rc == 0
+    counts = parse_output(captured.out)
+    assert counts["ERROR"] == 2
+    assert counts["WARN"] == 1
+    assert counts["INFO"] == 2
+    assert counts["OTHER"] == 0
+    assert counts["TOTAL"] == 5
+
+
+def test_regex_invalid_pattern_exits_2(logfile, capsys):
+    import re as re_module
+
+    try:
+        re_module.compile("[invalid")
+    except re_module.error as e:
+        reason = str(e)
+    rc = main(["count", str(logfile), "--regex", "[invalid"])
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.out == ""
+    assert "[invalid" in captured.err  # パターン
+    assert reason in captured.err      # re.error の理由
+
+
+def test_regex_with_level(logfile, capsys):
+    rc = main(
+        ["count", str(logfile), "--regex", "refused|Timeout", "--level", "ERROR"]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == "ERROR 2\n"
+
+
+def test_regex_with_time_range(top_logfile, capsys):
+    rc = main(
+        [
+            "count",
+            str(top_logfile),
+            "--since",
+            "09:00:03",
+            "--until",
+            "09:00:06",
+            "--regex",
+            "refused",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    counts = parse_output(captured.out)
+    # 範囲内は ERROR(03), WARN(04), ERROR(05), INFO(06)。うち refused は ERROR 2件
+    assert counts["ERROR"] == 2
+    assert counts["WARN"] == 0
+    assert counts["INFO"] == 0
+    assert counts["TOTAL"] == 2
+
+
+def test_regex_with_top(top_logfile, capsys):
+    rc = main(["count", str(top_logfile), "--regex", "Connection", "--top", "5"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "ERROR 3",
+        "WARN  0",
+        "INFO  0",
+        "OTHER 0",
+        "TOTAL 3",
+        "3 Connection refused",
+    ]
+
+
+def test_regex_with_jsonl(capsys):
+    rc = main(["count", str(JSONL_SAMPLE), "--regex", "Disk"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    counts = parse_output(captured.out)
+    # Disk usage at 85% (WARN) と Disk full (ERROR)
+    assert counts["ERROR"] == 1
+    assert counts["WARN"] == 1
+    assert counts["INFO"] == 0
+    assert counts["OTHER"] == 0
+    assert counts["TOTAL"] == 2
+
+
+def test_regex_multi_file(logfile, capsys):
+    rc = main(["count", str(logfile), str(JSONL_SAMPLE), "--regex", "refused"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    counts = parse_output(captured.out)
+    # app.log と sample.jsonl に Connection refused が1件ずつ
+    assert counts["ERROR"] == 2
+    assert counts["TOTAL"] == 2
+
+
+def test_regex_with_format_json(logfile, capsys):
+    rc = main(
+        ["count", str(logfile), "--format", "json", "--regex", "refused|Timeout"]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    data = json.loads(captured.out)
+    assert data == {
+        "counts": {"ERROR": 2, "WARN": 0, "INFO": 0, "OTHER": 0},
+        "total": 2,
+    }
+
+
+def test_regex_with_format_csv(logfile, capsys):
+    rc = main(
+        ["count", str(logfile), "--format", "csv", "--regex", "refused|Timeout"]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "level,count",
+        "ERROR,2",
+        "WARN,0",
+        "INFO,0",
+        "OTHER,0",
+        "TOTAL,2",
+    ]
