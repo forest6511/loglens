@@ -21,6 +21,7 @@
 """
 
 import argparse
+import csv
 import json
 import sys
 from collections import Counter
@@ -137,6 +138,22 @@ def cmd_count(args):
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0
 
+    if args.format == "csv":
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer.writerow(["level", "count"])
+        if args.level:
+            writer.writerow([args.level, counts[args.level]])
+        else:
+            for level in LEVELS + [OTHER]:
+                writer.writerow([level, counts[level]])
+            writer.writerow(["TOTAL", sum(counts[lv] for lv in LEVELS + [OTHER])])
+        if args.top is not None:
+            print()
+            writer.writerow(["count", "message"])
+            for message, count in messages.most_common(args.top):
+                writer.writerow([count, message])
+        return 0
+
     if args.level:
         print(f"{args.level} {counts[args.level]}")
     else:
@@ -184,9 +201,9 @@ def main(argv=None):
     )
     p_count.add_argument(
         "--format",
-        choices=["text", "json"],
+        choices=["text", "json", "csv"],
         default="text",
-        help="出力形式(text: 現在の表形式 / json: JSON 1オブジェクト)",
+        help="出力形式(text: 現在の表形式 / json: JSON 1オブジェクト / csv: CSV)",
     )
     p_count.set_defaults(func=cmd_count)
 

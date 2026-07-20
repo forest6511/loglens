@@ -554,3 +554,111 @@ def test_format_rejects_unknown_value(logfile, capsys):
     captured = capsys.readouterr()
     assert excinfo.value.code == 2
     assert captured.out == ""
+
+
+# --- --format csv（集計結果の CSV 出力） ---
+
+
+def test_format_csv_exact_output(logfile, capsys):
+    rc = main(["count", str(logfile), "--format", "csv"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "level,count",
+        "ERROR,2",
+        "WARN,1",
+        "INFO,2",
+        "OTHER,2",
+        "TOTAL,7",
+    ]
+
+
+def test_format_csv_with_top(top_logfile, capsys):
+    rc = main(["count", str(top_logfile), "--format", "csv", "--top", "2"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # 集計の後に空行を1行おき、ヘッダ count,message に続けて上位順
+    assert captured.out.splitlines() == [
+        "level,count",
+        "ERROR,3",
+        "WARN,2",
+        "INFO,2",
+        "OTHER,1",
+        "TOTAL,8",
+        "",
+        "count,message",
+        "3,Connection refused",
+        "2,Server started",
+    ]
+
+
+def test_format_csv_quotes_special_messages(tmp_path, capsys):
+    path = tmp_path / "special.log"
+    path.write_text(
+        "\n".join(
+            [
+                '2026-07-18 09:00:01 ERROR Failed to connect, retrying',
+                '2026-07-18 09:00:02 WARN Disk "almost" full',
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    rc = main(["count", str(path), "--format", "csv", "--top", "2"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # カンマ入りはダブルクォート囲み、引用符は "" に二重化する
+    assert captured.out.splitlines()[7:] == [
+        "count,message",
+        '1,"Failed to connect, retrying"',
+        '1,"Disk ""almost"" full"',
+    ]
+
+
+def test_format_csv_with_level(logfile, capsys):
+    rc = main(["count", str(logfile), "--format", "csv", "--level", "ERROR"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "level,count",
+        "ERROR,2",
+    ]
+
+
+def test_format_csv_with_time_range(logfile, capsys):
+    rc = main(
+        [
+            "count",
+            str(logfile),
+            "--format",
+            "csv",
+            "--since",
+            "09:12:05",
+            "--until",
+            "09:12:09",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "level,count",
+        "ERROR,2",
+        "WARN,1",
+        "INFO,0",
+        "OTHER,0",
+        "TOTAL,3",
+    ]
+
+
+def test_format_csv_multi_file_with_jsonl(logfile, capsys):
+    rc = main(["count", str(logfile), str(JSONL_SAMPLE), "--format", "csv"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "level,count",
+        "ERROR,5",
+        "WARN,3",
+        "INFO,5",
+        "OTHER,5",
+        "TOTAL,18",
+    ]
