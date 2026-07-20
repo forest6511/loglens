@@ -11,6 +11,7 @@
     python3 loglens.py count a.log b.jsonl
     python3 loglens.py count app.log --top 3
     python3 loglens.py count app.log --format json
+    python3 loglens.py count app.log --format csv
 
 `--level` は ERROR / WARN / INFO / OTHER のいずれかを指定します。
 `--since` / `--until` は HH:MM:SS 形式で集計対象の時刻範囲を指定します。
@@ -32,7 +33,7 @@
     1 User login succeeded user_id=1023
     1 GET /api/items 200 12ms
 
-`--format` は text / json のいずれかを指定します（既定は text で、
+`--format` は text / json / csv のいずれかを指定します（既定は text で、
 出力は従来と同じです）。`--format json` は集計結果をインデント2の
 JSON 1オブジェクトで出力します。`--top N` 併用時は `top` キーが
 最後に追加され、`--level` 指定時は `counts` にそのレベルだけが
@@ -57,6 +58,29 @@ JSON 1オブジェクトで出力します。`--top N` 併用時は `top` キー
         }
       ]
     }
+
+`--format csv` は1行目にヘッダ `level,count`、以降に ERROR / WARN /
+INFO / OTHER / TOTAL の順で「レベル,件数」を出力します。`--top N`
+併用時は空行を1行おき、ヘッダ `count,message` に続けて上位順に
+「件数,メッセージ」を出力します。メッセージにカンマや引用符が
+含まれる場合は標準の CSV 引用ルール（ダブルクォート囲み）で
+守ります。`--level` 指定時はそのレベルの1行だけを出力します。
+他のオプション・`.jsonl` 入力・複数ファイルとも併用できます。
+
+`sample.log` で `--format csv --top 3` を実行した例:
+
+    $ python3 loglens.py count sample.log --format csv --top 3
+    level,count
+    ERROR,3
+    WARN,4
+    INFO,11
+    OTHER,2
+    TOTAL,20
+
+    count,message
+    1,Server started on port 8080
+    1,User login succeeded user_id=1023
+    1,GET /api/items 200 12ms
 
 ファイルは複数指定でき、全ファイルの件数を合算して1つの集計として
 表示します（ファイル別の内訳は表示しません）。`.log` と `.jsonl` の
