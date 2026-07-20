@@ -12,6 +12,7 @@
     python3 loglens.py count app.log --top 3
     python3 loglens.py count app.log --format json
     python3 loglens.py count app.log --format csv
+    python3 loglens.py count app.log --regex "timeout|refused"
 
 `--level` は ERROR / WARN / INFO / OTHER のいずれかを指定します。
 `--since` / `--until` は HH:MM:SS 形式で集計対象の時刻範囲を指定します。
@@ -81,6 +82,23 @@ INFO / OTHER / TOTAL の順で「レベル,件数」を出力します。`--top 
     1,Server started on port 8080
     1,User login succeeded user_id=1023
     1,GET /api/items 200 12ms
+
+`--regex PATTERN` は、メッセージ部分がパターンに一致
+（Python の正規表現・`re.search` の部分一致・大文字小文字は区別）する
+行だけを集計対象にします。メッセージを持たない OTHER 行は集計に
+含めません。不正なパターンを指定した場合はパターンと理由を標準
+エラーに出して exit 2 で終了します。`--level` / `--since` / `--until` /
+`--top` / `--format json` / `--format csv` / `.jsonl` 入力 /
+複数ファイルと併用でき、すべての絞り込みの積で集計します。
+
+`sample.log` で `--regex "timeout|refused"` を実行した例:
+
+    $ python3 loglens.py count sample.log --regex "timeout|refused"
+    ERROR 1
+    WARN  0
+    INFO  0
+    OTHER 0
+    TOTAL 1
 
 ファイルは複数指定でき、全ファイルの件数を合算して1つの集計として
 表示します（ファイル別の内訳は表示しません）。`.log` と `.jsonl` の
