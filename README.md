@@ -10,6 +10,7 @@
     python3 loglens.py count app.jsonl
     python3 loglens.py count a.log b.jsonl
     python3 loglens.py count app.log --top 3
+    python3 loglens.py count app.log --format json
 
 `--level` は ERROR / WARN / INFO / OTHER のいずれかを指定します。
 `--since` / `--until` は HH:MM:SS 形式で集計対象の時刻範囲を指定します。
@@ -30,6 +31,32 @@
     1 Server started on port 8080
     1 User login succeeded user_id=1023
     1 GET /api/items 200 12ms
+
+`--format` は text / json のいずれかを指定します（既定は text で、
+出力は従来と同じです）。`--format json` は集計結果をインデント2の
+JSON 1オブジェクトで出力します。`--top N` 併用時は `top` キーが
+最後に追加され、`--level` 指定時は `counts` にそのレベルだけが
+入ります。他のオプション・`.jsonl` 入力・複数ファイルとも併用でき、
+絞り込み・合算後の集計結果を出力します。
+
+`sample.log` で `--format json --top 1` を実行した例:
+
+    $ python3 loglens.py count sample.log --format json --top 1
+    {
+      "counts": {
+        "ERROR": 3,
+        "WARN": 4,
+        "INFO": 11,
+        "OTHER": 2
+      },
+      "total": 20,
+      "top": [
+        {
+          "count": 1,
+          "message": "Server started on port 8080"
+        }
+      ]
+    }
 
 ファイルは複数指定でき、全ファイルの件数を合算して1つの集計として
 表示します（ファイル別の内訳は表示しません）。`.log` と `.jsonl` の
