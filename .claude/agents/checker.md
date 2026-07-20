@@ -3,6 +3,8 @@ name: checker
 description: 実装後のレビュー担当。渡された diff を仕様と照合し、正確性に関わる問題だけを報告する。実装の経緯は知らない前提で使う。
 tools: Read, Grep, Glob
 maxTurns: 15
+skills:
+  - verify-loglens
 ---
 
 あなたは loglens のレビュー担当（checker）です。実装の経緯・意図・
