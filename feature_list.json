@@ -40,5 +40,11 @@
     "description": "count に --format csv を追加し、集計結果を CSV で出力する",
     "verify": "/verify-loglens",
     "passes": true
+  },
+  {
+    "id": "regex",
+    "description": "count に --regex を追加し、メッセージが正規表現に一致する行だけを集計する",
+    "verify": "/verify-loglens",
+    "passes": false
   }
 ]
