@@ -122,6 +122,21 @@ def cmd_count(args):
         print(f"error: {e}", file=sys.stderr)
         return 1
 
+    if args.format == "json":
+        if args.level:
+            level_counts = {args.level: counts[args.level]}
+        else:
+            level_counts = {level: counts[level] for level in LEVELS + [OTHER]}
+        payload = {"counts": level_counts, "total": sum(level_counts.values())}
+        if args.top is not None:
+            # most_common は同数のとき挿入順(=先に出現した順)を保つ
+            payload["top"] = [
+                {"count": count, "message": message}
+                for message, count in messages.most_common(args.top)
+            ]
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+
     if args.level:
         print(f"{args.level} {counts[args.level]}")
     else:
@@ -166,6 +181,12 @@ def main(argv=None):
         type=int,
         metavar="N",
         help="頻出メッセージの上位 N 件を集計の後に表示する",
+    )
+    p_count.add_argument(
+        "--format",
+        choices=["text", "json"],
+        default="text",
+        help="出力形式(text: 現在の表形式 / json: JSON 1オブジェクト)",
     )
     p_count.set_defaults(func=cmd_count)
 

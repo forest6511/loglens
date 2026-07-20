@@ -8,3 +8,4 @@
 2026-07-19 multi-file 完了: count が複数ファイルを受け取り合算集計・.log と .jsonl 混在可（テスト31件 全パス）
 2026-07-19 top-messages 完了: --top N で頻出メッセージ上位を表示・同数は初出順・OTHER 除外・各オプションと併用可（テスト39件 全パス）
 2026-07-19 全5機能 passes:true 到達: --top 実装は checker サブエージェントのレビューを通過（テスト39件 全パス）
+2026-07-21 format-json 完了: count に --format text/json を追加・--top/--level/--since/--until/.jsonl/複数ファイル併用可・verify-loglens 3点合格（テスト47件 全パス・カバレッジ98%）

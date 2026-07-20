@@ -1,5 +1,6 @@
 """loglens count コマンドの現在の動作を固定するテスト。"""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -447,3 +448,109 @@ def test_without_top_output_unchanged(top_logfile, capsys):
     captured = capsys.readouterr()
     assert rc == 0
     assert len(captured.out.splitlines()) == 5
+
+
+# --- --format json（集計結果の JSON 出力） ---
+
+
+def test_format_json_exact_output(logfile, capsys):
+    rc = main(["count", str(logfile), "--format", "json"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # インデント2・キーは counts(ERROR/WARN/INFO/OTHER) → total の順
+    assert captured.out == (
+        "{\n"
+        '  "counts": {\n'
+        '    "ERROR": 2,\n'
+        '    "WARN": 1,\n'
+        '    "INFO": 2,\n'
+        '    "OTHER": 2\n'
+        "  },\n"
+        '  "total": 7\n'
+        "}\n"
+    )
+
+
+def test_format_json_is_single_valid_object(logfile, capsys):
+    rc = main(["count", str(logfile), "--format", "json"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    data = json.loads(captured.out)
+    assert list(data.keys()) == ["counts", "total"]
+    assert list(data["counts"].keys()) == ["ERROR", "WARN", "INFO", "OTHER"]
+    assert data["total"] == sum(data["counts"].values())
+
+
+def test_format_json_with_top(top_logfile, capsys):
+    rc = main(["count", str(top_logfile), "--format", "json", "--top", "2"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    data = json.loads(captured.out)
+    assert list(data.keys()) == ["counts", "total", "top"]
+    assert data["top"] == [
+        {"count": 3, "message": "Connection refused"},
+        {"count": 2, "message": "Server started"},
+    ]
+    # 各要素内のキーも count → message の順
+    assert [list(item.keys()) for item in data["top"]] == [
+        ["count", "message"],
+        ["count", "message"],
+    ]
+
+
+def test_format_json_with_level(logfile, capsys):
+    rc = main(["count", str(logfile), "--format", "json", "--level", "ERROR"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    data = json.loads(captured.out)
+    assert data == {"counts": {"ERROR": 2}, "total": 2}
+
+
+def test_format_json_with_time_range(logfile, capsys):
+    rc = main(
+        [
+            "count",
+            str(logfile),
+            "--format",
+            "json",
+            "--since",
+            "09:12:05",
+            "--until",
+            "09:12:09",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    data = json.loads(captured.out)
+    assert data == {
+        "counts": {"ERROR": 2, "WARN": 1, "INFO": 0, "OTHER": 0},
+        "total": 3,
+    }
+
+
+def test_format_json_multi_file_with_jsonl(logfile, capsys):
+    rc = main(["count", str(logfile), str(JSONL_SAMPLE), "--format", "json"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    data = json.loads(captured.out)
+    assert data == {
+        "counts": {"ERROR": 5, "WARN": 3, "INFO": 5, "OTHER": 5},
+        "total": 18,
+    }
+
+
+def test_format_text_explicit_matches_default(logfile, capsys):
+    rc = main(["count", str(logfile)])
+    default_out = capsys.readouterr().out
+    rc2 = main(["count", str(logfile), "--format", "text"])
+    text_out = capsys.readouterr().out
+    assert rc == 0 and rc2 == 0
+    assert text_out == default_out
+
+
+def test_format_rejects_unknown_value(logfile, capsys):
+    with pytest.raises(SystemExit) as excinfo:
+        main(["count", str(logfile), "--format", "xml"])
+    captured = capsys.readouterr()
+    assert excinfo.value.code == 2
+    assert captured.out == ""
