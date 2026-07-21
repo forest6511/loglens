@@ -12,3 +12,4 @@
 2026-07-21 format-csv 完了: --format に csv を追加・level,count 集計と --top 時は空行+count,message をCSV引用ルールで出力・verify-loglens 3点合格（テスト53件 全パス・カバレッジ98%）
 2026-07-21 regex 完了: count に --regex を追加・メッセージを re.search で絞り込み(大文字小文字区別・OTHER 行は除外)・不正パターンは exit 2・全オプションと併用可・verify-loglens 3点合格（テスト65件 全パス・カバレッジ98%）
 2026-07-21 安定性検証: verify-loglens 3点合格（テスト65件・lint合格・カバレッジ98%）・異常系(欠損/空/不正regex/10万行)確認・README に終了コード追記
+2026-07-21 stats 完了: count に --stats を追加・絞り込み後の行を HH 時間帯別に「HH時 N件」で時刻順表示・json は "stats" キー追加・csv 併用は exit 2・タイムスタンプなし行は除外・verify-loglens 3点合格（テスト78件 全パス・カバレッジ98%）

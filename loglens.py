@@ -76,16 +76,18 @@ def parse_jsonl_line(line):
 
 
 def count_levels(path, since=None, until=None, level=None, regex=None):
-    """レベル別件数と、絞り込み後のメッセージ別件数(OTHER 除く)を返す。
+    """レベル別件数・メッセージ別件数・時間帯別件数を返す。
 
-    level を指定するとメッセージ集計をそのレベルの行に限定する
+    level を指定するとメッセージ集計・時間帯集計をそのレベルの行に限定する
     (レベル別件数には影響しない)。
     regex(コンパイル済みパターン)を指定すると、メッセージが re.search で
     一致する行だけを集計する。メッセージを持たない行(OTHER)は除外する。
+    時間帯集計(hours)は時刻(HH:MM:SS)を持つ行だけを HH ごとに数える。
     """
     is_jsonl = str(path).endswith(".jsonl")
     counts = Counter()
     messages = Counter()
+    hours = Counter()
     with open(path, encoding="utf-8") as f:
         for line in f:
             if not line.strip():
@@ -112,10 +114,16 @@ def count_levels(path, since=None, until=None, level=None, regex=None):
             if lv != OTHER and message is not None:
                 if level is None or lv == level:
                     messages[message] += 1
-    return counts, messages
+            if time is not None and (level is None or lv == level):
+                hours[time[:2]] += 1
+    return counts, messages, hours
 
 
 def cmd_count(args):
+    if args.stats and args.format == "csv":
+        print("error: --stats は --format csv と併用できません", file=sys.stderr)
+        return 2
+
     regex = None
     if args.regex is not None:
         try:
@@ -126,9 +134,10 @@ def cmd_count(args):
 
     counts = Counter()
     messages = Counter()
+    hours = Counter()
     try:
         for logfile in args.logfile:
-            file_counts, file_messages = count_levels(
+            file_counts, file_messages, file_hours = count_levels(
                 logfile,
                 since=args.since,
                 until=args.until,
@@ -137,6 +146,7 @@ def cmd_count(args):
             )
             counts += file_counts
             messages += file_messages
+            hours += file_hours
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -153,6 +163,8 @@ def cmd_count(args):
                 {"count": count, "message": message}
                 for message, count in messages.most_common(args.top)
             ]
+        if args.stats:
+            payload["stats"] = {hour: hours[hour] for hour in sorted(hours)}
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0
 
@@ -183,6 +195,11 @@ def cmd_count(args):
         # most_common は同数のとき挿入順(=先に出現した順)を保つ
         for message, count in messages.most_common(args.top):
             print(f"{count} {message}")
+
+    if args.stats:
+        print()
+        for hour in sorted(hours):
+            print(f"{hour}時 {hours[hour]}件")
     return 0
 
 
@@ -221,6 +238,11 @@ def main(argv=None):
         "--regex",
         metavar="PATTERN",
         help="メッセージがこの正規表現に一致(re.search)する行だけを集計する",
+    )
+    p_count.add_argument(
+        "--stats",
+        action="store_true",
+        help="集計の後に時間帯別(HH時)の件数を表示する(csv とは併用不可)",
     )
     p_count.add_argument(
         "--format",

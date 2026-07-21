@@ -823,3 +823,217 @@ def test_regex_with_format_csv(logfile, capsys):
         "OTHER,0",
         "TOTAL,2",
     ]
+
+
+# --- --stats（時間帯別集計） ---
+
+STATS_LINES = [
+    "2026-07-18 23:10:00 WARN Cache miss",
+    "2026-07-18 09:00:01 INFO Server started",
+    "2026-07-18 09:30:02 ERROR Connection refused",
+    "Traceback (most recent call last):",
+    "2026-07-19 00:05:00 INFO Nightly job done",
+]
+
+
+@pytest.fixture
+def stats_logfile(tmp_path):
+    path = tmp_path / "stats.log"
+    path.write_text("\n".join(STATS_LINES) + "\n", encoding="utf-8")
+    return path
+
+
+def test_stats_appends_hourly_counts_after_summary(stats_logfile, capsys):
+    rc = main(["count", str(stats_logfile), "--stats"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # ファイル中の出現順(23時が先頭)ではなく時刻順。OTHER 行は含めない
+    assert captured.out.splitlines() == [
+        "ERROR 1",
+        "WARN  1",
+        "INFO  2",
+        "OTHER 1",
+        "TOTAL 5",
+        "",
+        "00時 1件",
+        "09時 2件",
+        "23時 1件",
+    ]
+
+
+def test_stats_without_flag_output_unchanged(stats_logfile, capsys):
+    rc = main(["count", str(stats_logfile)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "ERROR 1",
+        "WARN  1",
+        "INFO  2",
+        "OTHER 1",
+        "TOTAL 5",
+    ]
+
+
+def test_stats_only_timestampless_lines_yields_empty_block(tmp_path, capsys):
+    path = tmp_path / "other_only.log"
+    path.write_text("Traceback (most recent call last):\n", encoding="utf-8")
+    rc = main(["count", str(path), "--stats"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # 空行はおくが、1件以上ある時間帯がないので時間帯の行は出さない
+    assert captured.out.splitlines() == [
+        "ERROR 0",
+        "WARN  0",
+        "INFO  0",
+        "OTHER 1",
+        "TOTAL 1",
+        "",
+    ]
+
+
+def test_stats_with_level_counts_only_that_level(stats_logfile, capsys):
+    rc = main(["count", str(stats_logfile), "--level", "INFO", "--stats"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "INFO 2",
+        "",
+        "00時 1件",
+        "09時 1件",
+    ]
+
+
+def test_stats_with_time_range(stats_logfile, capsys):
+    rc = main(
+        [
+            "count",
+            str(stats_logfile),
+            "--since",
+            "09:00:00",
+            "--until",
+            "12:00:00",
+            "--stats",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "ERROR 1",
+        "WARN  0",
+        "INFO  1",
+        "OTHER 0",
+        "TOTAL 2",
+        "",
+        "09時 2件",
+    ]
+
+
+def test_stats_with_regex(stats_logfile, capsys):
+    rc = main(["count", str(stats_logfile), "--regex", "refused", "--stats"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "ERROR 1",
+        "WARN  0",
+        "INFO  0",
+        "OTHER 0",
+        "TOTAL 1",
+        "",
+        "09時 1件",
+    ]
+
+
+def test_stats_after_top_block(stats_logfile, capsys):
+    rc = main(["count", str(stats_logfile), "--top", "1", "--stats"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # --top の出力の後に空行をおいて時間帯集計を出す
+    assert captured.out.splitlines() == [
+        "ERROR 1",
+        "WARN  1",
+        "INFO  2",
+        "OTHER 1",
+        "TOTAL 5",
+        "1 Cache miss",
+        "",
+        "00時 1件",
+        "09時 2件",
+        "23時 1件",
+    ]
+
+
+def test_stats_with_jsonl(capsys):
+    rc = main(["count", str(JSONL_SAMPLE), "--stats"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # 有効8行はすべて09時台。OTHER の3行は含めない
+    assert captured.out.splitlines()[5:] == [
+        "",
+        "09時 8件",
+    ]
+
+
+def test_stats_jsonl_timestamp_without_time_excluded(tmp_path, capsys):
+    path = tmp_path / "no_time.jsonl"
+    path.write_text(
+        "\n".join(
+            [
+                '{"timestamp": "2026-07-18 09:12:03", "level": "INFO", "message": "a"}',
+                '{"timestamp": "2026-07-18", "level": "INFO", "message": "b"}',
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    rc = main(["count", str(path), "--stats"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    # INFO は2件だが、時刻を持たない行は時間帯集計に含めない
+    assert captured.out.splitlines() == [
+        "ERROR 0",
+        "WARN  0",
+        "INFO  2",
+        "OTHER 0",
+        "TOTAL 2",
+        "",
+        "09時 1件",
+    ]
+
+
+def test_stats_multi_file_sums_hours(stats_logfile, capsys):
+    rc = main(["count", str(stats_logfile), str(stats_logfile), "--stats"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines()[5:] == [
+        "",
+        "00時 2件",
+        "09時 4件",
+        "23時 2件",
+    ]
+
+
+def test_stats_format_json_adds_stats_key_last(stats_logfile, capsys):
+    rc = main(["count", str(stats_logfile), "--format", "json", "--stats"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    data = json.loads(captured.out)
+    assert list(data.keys()) == ["counts", "total", "stats"]
+    assert data["stats"] == {"00": 1, "09": 2, "23": 1}
+    # 出現した時間帯のみ・時刻順
+    assert list(data["stats"].keys()) == ["00", "09", "23"]
+
+
+def test_stats_format_json_without_flag_has_no_stats_key(stats_logfile, capsys):
+    rc = main(["count", str(stats_logfile), "--format", "json"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    data = json.loads(captured.out)
+    assert "stats" not in data
+
+
+def test_stats_format_csv_rejected_exit_2(stats_logfile, capsys):
+    rc = main(["count", str(stats_logfile), "--format", "csv", "--stats"])
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
