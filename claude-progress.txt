@@ -13,3 +13,5 @@
 2026-07-21 regex 完了: count に --regex を追加・メッセージを re.search で絞り込み(大文字小文字区別・OTHER 行は除外)・不正パターンは exit 2・全オプションと併用可・verify-loglens 3点合格（テスト65件 全パス・カバレッジ98%）
 2026-07-21 安定性検証: verify-loglens 3点合格（テスト65件・lint合格・カバレッジ98%）・異常系(欠損/空/不正regex/10万行)確認・README に終了コード追記
 2026-07-21 stats 完了: count に --stats を追加・絞り込み後の行を HH 時間帯別に「HH時 N件」で時刻順表示・json は "stats" キー追加・csv 併用は exit 2・タイムスタンプなし行は除外・verify-loglens 3点合格（テスト78件 全パス・カバレッジ98%）
+2026-07-21 output 完了: count に --output PATH を追加・text/json/csv をファイルへ UTF-8 上書き書き出し・標準出力は wrote: PATH のみ・親ディレクトリ欠如は exit 2・未指定時の出力は不変・verify-loglens 3点合格（テスト72件 全パス・カバレッジ99%）
+2026-07-21 merge 完了: worktree-output-dev を master へ統合・--stats と --output を write_result(hours, out) で両立・verify-loglens 3点合格（テスト85件 全パス・カバレッジ99%）

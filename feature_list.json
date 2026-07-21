@@ -57,6 +57,6 @@
     "id": "output",
     "description": "count に --output を追加し、結果をファイルに書き出す",
     "verify": "/verify-loglens",
-    "passes": false
+    "passes": true
   }
 ]

@@ -22,6 +22,7 @@
 
 import argparse
 import csv
+import io
 import json
 import re
 import sys
@@ -151,6 +152,24 @@ def cmd_count(args):
         print(f"error: {e}", file=sys.stderr)
         return 1
 
+    if args.output is None:
+        write_result(args, counts, messages, hours, sys.stdout)
+        return 0
+
+    buffer = io.StringIO()
+    write_result(args, counts, messages, hours, buffer)
+    try:
+        with open(args.output, "w", encoding="utf-8") as f:
+            f.write(buffer.getvalue())
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(f"wrote: {args.output}")
+    return 0
+
+
+def write_result(args, counts, messages, hours, out):
+    """集計結果を args.format に従って out ストリームへ書き出す。"""
     if args.format == "json":
         if args.level:
             level_counts = {args.level: counts[args.level]}
@@ -165,11 +184,11 @@ def cmd_count(args):
             ]
         if args.stats:
             payload["stats"] = {hour: hours[hour] for hour in sorted(hours)}
-        print(json.dumps(payload, indent=2, ensure_ascii=False))
-        return 0
+        print(json.dumps(payload, indent=2, ensure_ascii=False), file=out)
+        return
 
     if args.format == "csv":
-        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer = csv.writer(out, lineterminator="\n")
         writer.writerow(["level", "count"])
         if args.level:
             writer.writerow([args.level, counts[args.level]])
@@ -178,29 +197,28 @@ def cmd_count(args):
                 writer.writerow([level, counts[level]])
             writer.writerow(["TOTAL", sum(counts[lv] for lv in LEVELS + [OTHER])])
         if args.top is not None:
-            print()
+            print(file=out)
             writer.writerow(["count", "message"])
             for message, count in messages.most_common(args.top):
                 writer.writerow([count, message])
-        return 0
+        return
 
     if args.level:
-        print(f"{args.level} {counts[args.level]}")
+        print(f"{args.level} {counts[args.level]}", file=out)
     else:
         for level in LEVELS + [OTHER]:
-            print(f"{level:<5} {counts[level]}")
-        print(f"TOTAL {sum(counts.values())}")
+            print(f"{level:<5} {counts[level]}", file=out)
+        print(f"TOTAL {sum(counts.values())}", file=out)
 
     if args.top is not None:
         # most_common は同数のとき挿入順(=先に出現した順)を保つ
         for message, count in messages.most_common(args.top):
-            print(f"{count} {message}")
+            print(f"{count} {message}", file=out)
 
     if args.stats:
-        print()
+        print(file=out)
         for hour in sorted(hours):
-            print(f"{hour}時 {hours[hour]}件")
-    return 0
+            print(f"{hour}時 {hours[hour]}件", file=out)
 
 
 def main(argv=None):
@@ -249,6 +267,11 @@ def main(argv=None):
         choices=["text", "json", "csv"],
         default="text",
         help="出力形式(text: 現在の表形式 / json: JSON 1オブジェクト / csv: CSV)",
+    )
+    p_count.add_argument(
+        "--output",
+        metavar="PATH",
+        help="集計結果を標準出力の代わりに PATH へ書き出す(UTF-8・上書き)",
     )
     p_count.set_defaults(func=cmd_count)
 

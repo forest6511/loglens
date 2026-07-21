@@ -1037,3 +1037,94 @@ def test_stats_format_csv_rejected_exit_2(stats_logfile, capsys):
     assert rc == 2
     assert captured.err.startswith("error:")
     assert captured.out == ""
+
+
+# --- --output PATH（結果のファイル書き出し） ---
+
+
+def test_output_writes_text_and_prints_wrote(logfile, tmp_path, capsys):
+    rc = main(["count", str(logfile)])
+    expected = capsys.readouterr().out
+    out_path = tmp_path / "result.txt"
+    rc2 = main(["count", str(logfile), "--output", str(out_path)])
+    captured = capsys.readouterr()
+    assert rc == 0 and rc2 == 0
+    # 標準出力は wrote: PATH の1行だけ
+    assert captured.out == f"wrote: {out_path}\n"
+    # ファイル内容は --output なしの標準出力と一致(UTF-8・末尾改行あり)
+    content = out_path.read_text(encoding="utf-8")
+    assert content == expected
+    assert content.endswith("\n")
+
+
+def test_output_with_format_json(logfile, tmp_path, capsys):
+    rc = main(["count", str(logfile), "--format", "json"])
+    expected = capsys.readouterr().out
+    out_path = tmp_path / "result.json"
+    rc2 = main(
+        ["count", str(logfile), "--format", "json", "--output", str(out_path)]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0 and rc2 == 0
+    assert captured.out == f"wrote: {out_path}\n"
+    assert out_path.read_text(encoding="utf-8") == expected
+
+
+def test_output_with_format_csv(logfile, tmp_path, capsys):
+    rc = main(["count", str(logfile), "--format", "csv"])
+    expected = capsys.readouterr().out
+    out_path = tmp_path / "result.csv"
+    rc2 = main(
+        ["count", str(logfile), "--format", "csv", "--output", str(out_path)]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0 and rc2 == 0
+    assert captured.out == f"wrote: {out_path}\n"
+    assert out_path.read_text(encoding="utf-8") == expected
+
+
+def test_output_with_top(top_logfile, tmp_path, capsys):
+    rc = main(["count", str(top_logfile), "--top", "2"])
+    expected = capsys.readouterr().out
+    out_path = tmp_path / "result.txt"
+    rc2 = main(
+        ["count", str(top_logfile), "--top", "2", "--output", str(out_path)]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0 and rc2 == 0
+    assert captured.out == f"wrote: {out_path}\n"
+    assert out_path.read_text(encoding="utf-8") == expected
+
+
+def test_output_overwrites_existing_file(logfile, tmp_path, capsys):
+    out_path = tmp_path / "result.txt"
+    out_path.write_text("古い内容\n", encoding="utf-8")
+    rc = main(["count", str(logfile), "--output", str(out_path)])
+    capsys.readouterr()
+    assert rc == 0
+    content = out_path.read_text(encoding="utf-8")
+    assert "古い内容" not in content
+    assert content.splitlines()[0] == "ERROR 2"
+
+
+def test_output_missing_parent_dir_exits_2(logfile, tmp_path, capsys):
+    out_path = tmp_path / "no_such_dir" / "result.txt"
+    rc = main(["count", str(logfile), "--output", str(out_path)])
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+    assert not out_path.exists()
+
+
+def test_without_output_unchanged(logfile, capsys):
+    rc = main(["count", str(logfile)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out.splitlines() == [
+        "ERROR 2",
+        "WARN  1",
+        "INFO  2",
+        "OTHER 2",
+        "TOTAL 7",
+    ]
