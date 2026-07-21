@@ -104,7 +104,7 @@ def count_levels(path, since=None, until=None, level=None, regex=None):
             if since is not None or until is not None:
                 if time is None:
                     continue  # 時刻を持たない行(OTHER)は範囲指定時は除外
-                if since is not None and time < since:
+                if since is not None and time <= since:
                     continue
                 if until is not None and time > until:
                     continue
