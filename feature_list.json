@@ -43,7 +43,7 @@
   },
   {
     "id": "regex",
-    "description": "count に --regex を追加し、メッセージが正規表現に一致する行だけを集計する",
+    "description": "count に --regex を追加し、メッセージを正規表現で絞り込む",
     "verify": "/verify-loglens",
     "passes": true
   }
