@@ -1,3 +1,4 @@
 .coverage
 __pycache__/
 logs/
+logs-console.txt
