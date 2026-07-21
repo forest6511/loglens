@@ -13,6 +13,7 @@
     python3 loglens.py count app.log --format json
     python3 loglens.py count app.log --format csv
     python3 loglens.py count app.log --regex "timeout|refused"
+    python3 loglens.py count app.log --stats
 
 `--level` は ERROR / WARN / INFO / OTHER のいずれかを指定します。
 `--since` / `--until` は HH:MM:SS 形式で集計対象の時刻範囲を指定します。
@@ -100,6 +101,26 @@ INFO / OTHER / TOTAL の順で「レベル,件数」を出力します。`--top 
     OTHER 0
     TOTAL 1
 
+`--stats` は、通常の集計（`--top` 併用時はその後）に空行を1行おいて、
+行が1件以上ある時間帯だけを「HH時 N件」の形式で時刻順に表示します
+（HH は 00〜23 の2桁）。対象は `--level` / `--since` / `--until` /
+`--regex` で絞り込んだ後の行で、タイムスタンプを持たない行（OTHER 等）
+は含めません。`--format json` 併用時は `stats` キー（`{"HH": 件数}`
+形式・出現した時間帯のみ・時刻順）が最後に追加されます。
+`--format csv` とは併用できず、error を標準エラーに出して exit 2 で
+終了します。
+
+`sample.log` で `--stats` を実行した例:
+
+    $ python3 loglens.py count sample.log --stats
+    ERROR 3
+    WARN  4
+    INFO  11
+    OTHER 2
+    TOTAL 20
+
+    09時 18件
+
 ファイルは複数指定でき、全ファイルの件数を合算して1つの集計として
 表示します（ファイル別の内訳は表示しません）。`.log` と `.jsonl` の
 混在も可能で、形式はファイルごとに判定します。`--level` / `--since` /
@@ -109,7 +130,8 @@ INFO / OTHER / TOTAL の順で「レベル,件数」を出力します。`--top 
 
 - 0: 正常終了
 - 1: ファイルが読めない（存在しない・権限がない等。理由を標準エラーに表示）
-- 2: `--regex` のパターンが不正（パターンと理由を標準エラーに表示）
+- 2: `--regex` のパターンが不正、または `--stats` と `--format csv` の
+  併用（いずれも理由を標準エラーに表示）
 
 ## 入力形式
 
