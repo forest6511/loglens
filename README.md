@@ -13,6 +13,7 @@
     python3 loglens.py count app.log --format json
     python3 loglens.py count app.log --format csv
     python3 loglens.py count app.log --regex "timeout|refused"
+    python3 loglens.py count app.log --output result.txt
 
 `--level` は ERROR / WARN / INFO / OTHER のいずれかを指定します。
 `--since` / `--until` は HH:MM:SS 形式で集計対象の時刻範囲を指定します。
@@ -100,6 +101,24 @@ INFO / OTHER / TOTAL の順で「レベル,件数」を出力します。`--top 
     OTHER 0
     TOTAL 1
 
+`--output PATH` は、標準出力に出すはずの集計結果（`--format` text /
+json / csv すべて）をそのまま PATH のファイルへ UTF-8 で書き出し、
+標準出力には `wrote: PATH` を1行だけ表示します。既存ファイルは
+上書きします。PATH の親ディレクトリが存在しない場合は理由を標準
+エラーに出して exit 2 で終了します。`--output` を指定しないときの
+出力は従来と同じです。
+
+`sample.log` で `--output` を実行した例:
+
+    $ python3 loglens.py count sample.log --output result.txt
+    wrote: result.txt
+    $ cat result.txt
+    ERROR 3
+    WARN  4
+    INFO  11
+    OTHER 2
+    TOTAL 20
+
 ファイルは複数指定でき、全ファイルの件数を合算して1つの集計として
 表示します（ファイル別の内訳は表示しません）。`.log` と `.jsonl` の
 混在も可能で、形式はファイルごとに判定します。`--level` / `--since` /
@@ -109,7 +128,8 @@ INFO / OTHER / TOTAL の順で「レベル,件数」を出力します。`--top 
 
 - 0: 正常終了
 - 1: ファイルが読めない（存在しない・権限がない等。理由を標準エラーに表示）
-- 2: `--regex` のパターンが不正（パターンと理由を標準エラーに表示）
+- 2: `--regex` のパターンが不正、または `--output` の書き出し先に
+  書き込めない（親ディレクトリがない等。理由を標準エラーに表示）
 
 ## 入力形式
 
