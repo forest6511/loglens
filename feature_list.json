@@ -46,5 +46,17 @@
     "description": "count に --regex を追加し、メッセージを正規表現で絞り込む",
     "verify": "/verify-loglens",
     "passes": true
+  },
+  {
+    "id": "stats",
+    "description": "count に --stats を追加し、時間帯別の件数を集計する",
+    "verify": "/verify-loglens",
+    "passes": false
+  },
+  {
+    "id": "output",
+    "description": "count に --output を追加し、結果をファイルに書き出す",
+    "verify": "/verify-loglens",
+    "passes": false
   }
 ]
