@@ -221,6 +221,61 @@ def write_result(args, counts, messages, hours, out):
             print(f"{hour}時 {hours[hour]}件", file=out)
 
 
+def cmd_alert(args):
+    if args.threshold < 1:
+        print("error: --threshold は 1 以上を指定してください", file=sys.stderr)
+        return 2
+
+    # OTHER 行は regex(メッセージなし)・since/until(時刻なし)で全除外され
+    # 常に 0 件 = 永遠に発火しない監視になるため、設定段階で拒否する
+    if args.level == OTHER:
+        if args.regex is not None:
+            print(
+                "error: --level OTHER は --regex と併用できません",
+                file=sys.stderr,
+            )
+            return 2
+        if args.since is not None or args.until is not None:
+            print(
+                "error: --level OTHER は --since / --until と併用できません",
+                file=sys.stderr,
+            )
+            return 2
+
+    regex = None
+    if args.regex is not None:
+        try:
+            regex = re.compile(args.regex)
+        except re.error as e:
+            print(f"error: invalid regex {args.regex!r}: {e}", file=sys.stderr)
+            return 2
+
+    level = args.level if args.level is not None else "ERROR"
+    counts = Counter()
+    try:
+        for logfile in args.logfile:
+            file_counts, _, _ = count_levels(
+                logfile,
+                since=args.since,
+                until=args.until,
+                level=level,
+                regex=regex,
+            )
+            counts += file_counts
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+    count = counts[level]
+    if count >= args.threshold:
+        line = f"ALERT: {level} {count} >= {args.threshold}"
+        print(line)
+        print(line, file=sys.stderr)
+        return 3
+    print(f"OK: {level} {count} < {args.threshold}")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="loglens", description="ログ集計 CLI")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -274,6 +329,43 @@ def main(argv=None):
         help="集計結果を標準出力の代わりに PATH へ書き出す(UTF-8・上書き)",
     )
     p_count.set_defaults(func=cmd_count)
+
+    p_alert = subparsers.add_parser(
+        "alert", help="指定レベルの件数がしきい値以上なら exit 3 で知らせる"
+    )
+    p_alert.add_argument(
+        "logfile",
+        nargs="+",
+        help="対象のログファイル(複数指定時は合算して判定する)",
+    )
+    p_alert.add_argument(
+        "--threshold",
+        type=int,
+        required=True,
+        metavar="N",
+        help="発火しきい値(1 以上)。件数がこの値以上なら発火する",
+    )
+    p_alert.add_argument(
+        "--level",
+        choices=LEVELS + [OTHER],
+        help="判定対象のレベル(未指定時は ERROR)",
+    )
+    p_alert.add_argument(
+        "--since",
+        metavar="HH:MM:SS",
+        help="この時刻以降の行だけを判定対象にする(両端を含む)",
+    )
+    p_alert.add_argument(
+        "--until",
+        metavar="HH:MM:SS",
+        help="この時刻以前の行だけを判定対象にする(両端を含む)",
+    )
+    p_alert.add_argument(
+        "--regex",
+        metavar="PATTERN",
+        help="メッセージがこの正規表現に一致(re.search)する行だけを判定対象にする",
+    )
+    p_alert.set_defaults(func=cmd_alert)
 
     args = parser.parse_args(argv)
     return args.func(args)

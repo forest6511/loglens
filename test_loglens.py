@@ -1128,3 +1128,176 @@ def test_without_output_unchanged(logfile, capsys):
         "OTHER 2",
         "TOTAL 7",
     ]
+
+
+# --- alert サブコマンド（しきい値アラート） ---
+# fixture logfile: ERROR 2 / WARN 1 / INFO 2 / OTHER 2
+# sample.jsonl:    ERROR 3 / WARN 2 / INFO 3 / OTHER 3
+
+
+def test_alert_not_fired_exit_0(logfile, capsys):
+    rc = main(["alert", str(logfile), "--threshold", "3"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == "OK: ERROR 2 < 3\n"
+    assert captured.err == ""
+
+
+def test_alert_fired_exit_3_stdout_and_stderr(logfile, capsys):
+    rc = main(["alert", str(logfile), "--threshold", "1"])
+    captured = capsys.readouterr()
+    assert rc == 3
+    assert captured.out == "ALERT: ERROR 2 >= 1\n"
+    assert captured.err == "ALERT: ERROR 2 >= 1\n"
+
+
+def test_alert_boundary_exactly_threshold_fires(logfile, capsys):
+    rc = main(["alert", str(logfile), "--threshold", "2"])
+    captured = capsys.readouterr()
+    assert rc == 3
+    assert captured.out == "ALERT: ERROR 2 >= 2\n"
+    assert captured.err == "ALERT: ERROR 2 >= 2\n"
+
+
+def test_alert_level_warn(logfile, capsys):
+    rc = main(["alert", str(logfile), "--threshold", "2", "--level", "WARN"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == "OK: WARN 1 < 2\n"
+    assert captured.err == ""
+
+
+def test_alert_level_other_alone(logfile, capsys):
+    rc = main(["alert", str(logfile), "--threshold", "2", "--level", "OTHER"])
+    captured = capsys.readouterr()
+    assert rc == 3
+    assert captured.out == "ALERT: OTHER 2 >= 2\n"
+    assert captured.err == "ALERT: OTHER 2 >= 2\n"
+
+
+def test_alert_since_until_filters_before_judge(logfile, capsys):
+    # 09:12:05〜09:12:09 の ERROR は 2 件 (09:12:07 / 09:12:09) < 3
+    rc = main(
+        [
+            "alert",
+            str(logfile),
+            "--threshold",
+            "3",
+            "--since",
+            "09:12:05",
+            "--until",
+            "09:12:09",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == "OK: ERROR 2 < 3\n"
+    assert captured.err == ""
+
+
+def test_alert_regex_filters_before_judge(logfile, capsys):
+    # fixture の ERROR で "Timeout" を含むのは 1 件のみ
+    rc = main(["alert", str(logfile), "--threshold", "1", "--regex", "Timeout"])
+    captured = capsys.readouterr()
+    assert rc == 3
+    assert captured.out == "ALERT: ERROR 1 >= 1\n"
+    assert captured.err == "ALERT: ERROR 1 >= 1\n"
+
+
+def test_alert_jsonl_input(capsys):
+    rc = main(["alert", str(JSONL_SAMPLE), "--threshold", "4"])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == "OK: ERROR 3 < 4\n"
+    assert captured.err == ""
+
+
+def test_alert_multi_file_sum_fires(logfile, capsys):
+    # 単体では logfile(2) も sample.jsonl(3) も 4 未満だが、合算 5 で発火
+    rc = main(["alert", str(logfile), str(JSONL_SAMPLE), "--threshold", "4"])
+    captured = capsys.readouterr()
+    assert rc == 3
+    assert captured.out == "ALERT: ERROR 5 >= 4\n"
+    assert captured.err == "ALERT: ERROR 5 >= 4\n"
+
+
+def test_alert_threshold_missing_exits_2(logfile, capsys):
+    with pytest.raises(SystemExit) as excinfo:
+        main(["alert", str(logfile)])
+    captured = capsys.readouterr()
+    assert excinfo.value.code == 2
+    assert captured.out == ""
+
+
+def test_alert_threshold_not_integer_exits_2(logfile, capsys):
+    with pytest.raises(SystemExit) as excinfo:
+        main(["alert", str(logfile), "--threshold", "abc"])
+    captured = capsys.readouterr()
+    assert excinfo.value.code == 2
+    assert captured.out == ""
+
+
+@pytest.mark.parametrize("threshold", ["0", "-1"])
+def test_alert_threshold_zero_or_negative_exits_2(logfile, capsys, threshold):
+    rc = main(["alert", str(logfile), "--threshold", threshold])
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+
+
+def test_alert_other_with_regex_exits_2(logfile, capsys):
+    rc = main(
+        ["alert", str(logfile), "--threshold", "1", "--level", "OTHER", "--regex", "x"]
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+
+
+@pytest.mark.parametrize("option", ["--since", "--until"])
+def test_alert_other_with_time_range_exits_2(logfile, capsys, option):
+    rc = main(
+        [
+            "alert",
+            str(logfile),
+            "--threshold",
+            "1",
+            "--level",
+            "OTHER",
+            option,
+            "09:00:00",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+
+
+def test_alert_invalid_regex_exits_2(logfile, capsys):
+    rc = main(["alert", str(logfile), "--threshold", "1", "--regex", "["])
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+
+
+def test_alert_missing_file_exits_1(tmp_path, capsys):
+    missing = tmp_path / "no_such.log"
+    rc = main(["alert", str(missing), "--threshold", "1"])
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+
+
+def test_alert_one_of_multiple_files_missing_exits_1(logfile, tmp_path, capsys):
+    # 1つでも読めなければ部分合算で判定せず exit 1
+    missing = tmp_path / "no_such.log"
+    rc = main(["alert", str(logfile), str(missing), "--threshold", "1"])
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
