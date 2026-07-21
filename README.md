@@ -161,3 +161,8 @@ json / csv すべて）をそのまま PATH のファイルへ UTF-8 で書き�
 レベルが3種以外・キー欠落・JSON として不正な行は OTHER に数えます。
 空行はテキスト形式と同じくスキップします。
 `--level` / `--since` / `--until` はテキスト形式と同じ挙動で併用できます。
+
+## CI
+
+PR を開くと GitHub Actions で検証ループ (verify_loop.py) が走り、
+pytest・ruff・カバレッジ90%の3点ゲートで合否を判定します。
