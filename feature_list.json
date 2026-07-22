@@ -58,5 +58,11 @@
     "description": "count に --output を追加し、結果をファイルに書き出す",
     "verify": "/verify-loglens",
     "passes": true
+  },
+  {
+    "id": "alert-threshold",
+    "description": "alert サブコマンドを追加し、指定レベルの件数がしきい値以上なら exit 3 と ALERT 行で知らせる",
+    "verify": "/verify-loglens",
+    "passes": true
   }
 ]

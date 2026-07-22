@@ -145,13 +145,42 @@ json / csv すべて）をそのまま PATH のファイルへ UTF-8 で書き�
 混在も可能で、形式はファイルごとに判定します。`--level` / `--since` /
 `--until` はすべてのファイルに適用されます。
 
+## alert サブコマンド
+
+    python3 loglens.py alert app.log --threshold 10
+    python3 loglens.py alert app.log --threshold 10 --level WARN
+    python3 loglens.py alert a.log b.jsonl --threshold 5 --regex timeout
+
+指定レベル（`--level`・未指定時は ERROR）の件数がしきい値
+`--threshold N`（必須・1 以上の整数）**以上**なら「発火」として
+exit 3 で終了します。件数は count と同じロジックで数え、複数
+ファイルは合算し、`--since` / `--until` / `--regex` で絞り込んだ
+後の件数で判定します。
+
+発火の有無にかかわらず、標準出力に1行サマリを出します:
+
+    $ python3 loglens.py alert sample.log --threshold 4
+    OK: ERROR 3 < 4        （非発火・exit 0）
+    $ python3 loglens.py alert sample.log --threshold 2
+    ALERT: ERROR 3 >= 2    （発火・exit 3）
+
+発火時は同じ行を標準エラーにも出します（標準出力がパイプで
+消費されても気づけるようにするため）。
+
+`--level OTHER` と `--regex`、`--level OTHER` と `--since` /
+`--until` の併用は、対象行が常に除外され永遠に発火しない設定に
+なるため exit 2 で拒否します。`--threshold` の未指定・非整数・
+0 以下も exit 2 です。
+
 ## 終了コード
 
-- 0: 正常終了
+- 0: 正常終了（alert では非発火）
 - 1: ファイルが読めない（存在しない・権限がない等。理由を標準エラーに表示）
 - 2: `--regex` のパターンが不正、`--stats` と `--format csv` の併用、
-  または `--output` の書き出し先に書き込めない（親ディレクトリがない等。
-  いずれも理由を標準エラーに表示）
+  `--output` の書き出し先に書き込めない（親ディレクトリがない等）、
+  または alert の引数エラー（`--threshold` 未指定・非整数・0 以下、
+  `--level OTHER` とフィルタの併用。いずれも理由を標準エラーに表示）
+- 3: alert の発火（指定レベルの件数がしきい値以上）
 
 ## 入力形式
 
