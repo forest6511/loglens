@@ -1,69 +1,45 @@
-# ch03 — Stop hook（完了ゲート・自己修復・prompt型）
+# loglens の作られ方（再現ガイド）
 
-第3章終了時点の `loglens` の到達状態です。
-（`README.md` は loglens 自体の使い方ドキュメント＝到達状態の一部なので、
-章の説明と再現手順はこのファイルにあります）
+この CLI は、書籍「Claude Codeで実践するLoop Agent」の題材として、
+手動の対話開発から完全自律の spec-to-release まで、12段階で育てられました。
+コードとテストはすべて Claude Code のループが書き、人間は仕様と判断だけを
+担当しています。
 
-- `loglens.py` — count + `--level` + `--since` / `--until`
-- `test_loglens.py` — pytest 16件（ch02 の10件 + time-range の6件）
-- `.claude/settings.json` — Stop hook 2本（command 型 verify.sh + prompt 型）
-- `.claude/hooks/verify.sh` — 完了ゲート（pytest → exit 0/2 変換）
-- `.claude/hooks/readme-check-prompt.txt` — prompt 型の判定基準
-- `README.md` — loglens の使い方（`--since` / `--until` 反映済み）
-- `CLAUDE.md` / `feature_list.json`（time-range: true） / `claude-progress.txt`
+## 現在の到達状態
 
-## 実行
-
-```bash
-python3 -m pytest -q                                        # 16 passed
-python3 loglens.py count sample.log --since 09:13:00 --until 09:15:00
-echo '{"stop_hook_active": false}' | \
-  CLAUDE_PROJECT_DIR="$PWD" bash .claude/hooks/verify.sh; echo "exit=$?"
-```
-
-## 本文実行ログの再現方法
-
-書籍の実行ログは、ch02 の到達状態に `.claude/`（verify.sh + settings.json）を
-加えて `git init` した作業ディレクトリで採取しました（Claude Code v2.1.214 /
-Claude Fable 5 / pytest 9.1.1 / Python 3.14.3）。
-生成されるコードは実行のたびに細部が変わります。
-
-> 注意: 環境変数 `ANTHROPIC_API_KEY` が設定されていると、`claude -p` は
-> サブスクリプションではなく常にその API キーで課金されます（公式仕様）。
-> サブスクリプションで実行する場合は `env -u ANTHROPIC_API_KEY claude -p ...`
-> のようにキーを外してください。
-
-1回目（自己修復。`loglens.py` の `if not line.strip():` を `if not line:` に
-書き換えてバグを仕込んでから実行）:
+- `count` / `alert` の2サブコマンド（レベル集計・しきい値監視）
+- テスト 104 件・カバレッジ 99%・ruff クリーン
+- 検証ゲート: Stop hook（`.claude/hooks/verify.sh`）+ prompt 型 README 検問
+- レビュー: `.claude/agents/checker.md`（読み取り専用サブエージェント）
+- 検証スキル: `.claude/skills/verify-loglens/`
+- 保存済みワークフロー: `.claude/workflows/diff-review-per-file.js`
+  （マージ前レビュー。`/diff-review-per-file` で再実行）
+- CI: `.github/workflows/verify.yml`（pull_request → Agent SDK 検証ループ
+  `verify_loop.py` + 決定的ゲート3点）
+- 維持プロファイル: 無人運転・定期処理はテスト保護 deny つきで起動する
 
 ```bash
-claude -p "sample.log で件数が最も多いレベルはどれですか。loglens で集計して\
-答えてください。" \
-  --allowedTools "Read,Edit,Bash" --output-format json
+claude --settings .claude/settings.maintenance.json
 ```
 
-2回目（--since/--until を検証指示なしの1メッセージで。バグ修復コミット後）:
+## 検証コマンド
 
 ```bash
-claude -p "loglens に --since と --until オプションを追加してください。使い方\
-は python3 loglens.py count sample.log --since 09:12:05 --until 09:12:09 で、\
-タイムスタンプの時刻部分が範囲内（両端を含む）の行だけを集計します。指定は\
-片方だけでもかまいません。形式外の行（OTHER）は時刻を持たないため、--since \
-/ --until 指定時は集計から除外します。--level との併用も動くようにして\
-ください。" \
-  --allowedTools "Read,Write,Edit,Bash" --output-format json
+python3 -m pytest -q                                   # 104 passed
+python3 -m ruff check .                                # All checks passed!
+python3 -m pytest -q --cov=loglens --cov-fail-under=90 # 99%
 ```
 
-3回目（prompt 型。README.md を count/--level のみの古い状態で置き、
-readme-check-prompt.txt を jq で settings.json に合流させた後）:
+## 章ごとの到達状態と再現手順
 
-```bash
-jq --rawfile p .claude/hooks/readme-check-prompt.txt \
-  '.hooks.Stop[0].hooks += [{"type": "prompt", "prompt": $p}]' \
-  .claude/settings.json > settings.tmp
-mv settings.tmp .claude/settings.json
+各章終了時点のスナップショットと、実測値つきの再現手順（プロンプト・
+実行コマンド・コスト）は、書籍のサンプルリポジトリにあります。
 
-claude -p "loglens.py のモジュール docstring の使い方の節に、--since / \
---until を使う例を1行追加してください。" \
-  --allowedTools "Read,Edit,Bash" --output-format json
-```
+https://github.com/forest6511/claude-code-loop-agent-samples
+
+- ch01 手動の対話開発 → ch02 検証を渡す → ch03 Stop hook →
+  ch04 Ralph loop → ch05 Maker-Checker → ch06 検証スキル →
+  ch07 /goal → ch08 worktree 並列 → ch09 /loop と /schedule →
+  ch10 Agent SDK + CI → ch11 運用と安全 → ch12 spec-to-release
+
+各 `chNN/REPRODUCE.md` に、その章の実測ログと再現手順が記録されています。
